@@ -6,9 +6,15 @@
   <meta http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' https: blob:; connect-src https://dvkxpkxvknfxyefoqlfp.supabase.co wss://dvkxpkxvknfxyefoqlfp.supabase.co; frame-src https://www.youtube.com https://www.youtube-nocookie.com https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Tienda</title>
-  <meta name="description" content="Catálogo y pedidos por WhatsApp">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🛍️%3C/text%3E%3C/svg%3E">
+  <title>FlowyMarket</title>
+  <meta name="description" content="Perfumería, decants, zapatillas y ropa. Estilo en cada detalle.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FlowyMarket">
+  <meta property="og:description" content="Perfumería, decants, zapatillas y ropa. Estilo en cada detalle.">
+  <meta property="og:url" content="https://flowymarket.site">
+  <meta property="og:image" content="https://dvkxpkxvknfxyefoqlfp.supabase.co/storage/v1/object/public/product-images/store/1795387681906-v66opf.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23081426'/%3E%3Cpath d='M10 11h12l1 13H9l1-13Z' fill='none' stroke='%237fd8f7' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M13 11V9a3 3 0 0 1 6 0v2' fill='none' stroke='%237fd8f7' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://dvkxpkxvknfxyefoqlfp.supabase.co" crossorigin>
   <link rel="modulepreload" href="js/common.js">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -20,7 +26,22 @@
 </head>
 <body>
   <div id="app" aria-live="polite">
-    <div class="boot"><div class="spinner"></div></div>
+    <div class="page skel-page" aria-busy="true" aria-label="Cargando tienda">
+      <div class="skel skel-hero"></div>
+      <div class="skel-bar">
+        <div class="skel skel-dot"></div>
+        <div class="skel skel-dot"></div>
+        <div class="skel skel-chip"></div>
+        <div class="skel skel-chip"></div>
+        <div class="skel skel-chip"></div>
+      </div>
+      <div class="skel-list">
+        <div class="skel-card"><div class="skel skel-thumb"></div><div class="skel-lines"><div class="skel skel-t"></div><div class="skel skel-s"></div><div class="skel skel-p"></div></div></div>
+        <div class="skel-card"><div class="skel skel-thumb"></div><div class="skel-lines"><div class="skel skel-t"></div><div class="skel skel-s"></div><div class="skel skel-p"></div></div></div>
+        <div class="skel-card"><div class="skel skel-thumb"></div><div class="skel-lines"><div class="skel skel-t"></div><div class="skel skel-s"></div><div class="skel skel-p"></div></div></div>
+        <div class="skel-card"><div class="skel skel-thumb"></div><div class="skel-lines"><div class="skel skel-t"></div><div class="skel skel-s"></div><div class="skel skel-p"></div></div></div>
+      </div>
+    </div>
   </div>
   <div id="overlay-root"></div>
   <div id="toast" class="toast" role="status" hidden></div>
