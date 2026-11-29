@@ -92,15 +92,33 @@ function thumbHtml(p, overlay = '') {
   const src = safeUrl(p?.img);
   return `<div class="thumb">${src ? `<img class="thumb-main" src="${esc(src)}" alt="" loading="lazy">` : ICON.tag}${overlay}</div>`;
 }
-function minOptionPrice(p) {
-  let min = Infinity;
+function minOptionItem(p) {
+  let best = null;
   for (const g of p?.options || []) {
     for (const it of g.items || []) {
       const pr = Number(it.price) || 0;
-      if (it.available !== false && pr > 0 && pr < min) min = pr;
+      if (it.available !== false && pr > 0 && (!best || pr < Number(best.price))) best = it;
     }
   }
-  return min === Infinity ? 0 : min;
+  return best;
+}
+function minOptionPrice(p) {
+  return Number(minOptionItem(p)?.price) || 0;
+}
+function bestVariantOffer(p) {
+  let best = null;
+  for (const g of p?.options || []) {
+    for (const it of g.items || []) {
+      const now = Number(it.price) || 0;
+      const before = Number(it.before) || 0;
+      if (it.available !== false && before > now && now >= 0) {
+        const save = before - now;
+        const pct = Math.round((save / before) * 100);
+        if (!best || pct > best.pct) best = { price: before, offer: now, save, pct, fromVariant: true };
+      }
+    }
+  }
+  return best;
 }
 function isOptionPriced(p) {
   return unitBase(p) === 0 && minOptionPrice(p) > 0;
@@ -114,26 +132,47 @@ function hasPaidOptions(p) {
 function offerInfo(p) {
   const price = Number(p?.price) || 0;
   const offer = p?.offer != null ? Number(p.offer) : null;
-  if (offer == null || offer >= price || price <= 0) return null;
-  const save = price - offer;
-  const pct = Math.round((save / price) * 100);
-  return { price, offer, save, pct };
+  if (offer != null && offer < price && price > 0) {
+    const save = price - offer;
+    const pct = Math.round((save / price) * 100);
+    return { price, offer, save, pct, fromVariant: false };
+  }
+  return bestVariantOffer(p);
 }
 function priceHtml(p, { showFrom = false, showSave = false } = {}) {
   if (isOptionPriced(p)) {
-    return `<span class="price-from">Desde</span><span>${money(minOptionPrice(p), cur())}</span>`;
+    const minIt = minOptionItem(p);
+    const minPr = Number(minIt?.price) || 0;
+    const minBefore = Number(minIt?.before) || 0;
+    if (minBefore > minPr) {
+      const save = minBefore - minPr;
+      return `<span class="price-from">Desde</span><span>${money(minPr, cur())}</span><s>${money(minBefore, cur())}</s>${showSave ? `<span class="save-pill">Ahorras ${money(save, cur())}</span>` : ''}`;
+    }
+    const vOff = showSave ? bestVariantOffer(p) : null;
+    return `<span class="price-from">Desde</span><span>${money(minPr, cur())}</span>${vOff ? `<span class="save-pill">Oferta hasta -${vOff.pct}%</span>` : ''}`;
   }
   const off = offerInfo(p);
   const from = showFrom && hasPaidOptions(p) ? '<span class="price-from">Desde</span>' : '';
-  if (off) {
+  if (off && !off.fromVariant) {
     return `${from}<span>${money(off.offer, cur())}</span><s>${money(off.price, cur())}</s>${showSave ? `<span class="save-pill">Ahorras ${money(off.save, cur())}</span>` : ''}`;
+  }
+  if (off && off.fromVariant) {
+    return `${from}<span>${money(p.price, cur())}</span>${showSave ? `<span class="save-pill">Oferta en opciones</span>` : ''}`;
   }
   return `${from}<span>${money(p.price, cur())}</span>`;
 }
 function cartSavings() {
   return state.cart.reduce((s, l) => {
-    const off = offerInfo(prodById(l.id));
-    return s + (off ? off.save * l.q : 0);
+    const p = prodById(l.id);
+    if (!p) return s;
+    const basePrice = Number(p.price) || 0;
+    const baseOffer = p.offer != null && Number(p.offer) < basePrice ? Number(p.offer) : null;
+    let lineSave = baseOffer != null ? (basePrice - baseOffer) * l.q : 0;
+    for (const [g, i] of l.sel || []) {
+      const it = p.options?.[g]?.items?.[i];
+      if (it && Number(it.before) > Number(it.price)) lineSave += (Number(it.before) - Number(it.price)) * l.q;
+    }
+    return s + lineSave;
   }, 0);
 }
 
@@ -146,7 +185,7 @@ function visibleProducts() {
     const price = displayPriceBase(p);
     if (min !== '' && price < Number(min)) return false;
     if (max !== '' && price > Number(max)) return false;
-    if (offer && !(p.offer != null && Number(p.offer) < Number(p.price))) return false;
+    if (offer && !offerInfo(p)) return false;
     return true;
   });
   const by = {
@@ -1031,15 +1070,27 @@ function openProduct(id) {
       ${p.stock === 0 ? '<p><span class="badge gray">Agotado</span></p>' : p.stock < 99999 && p.stock <= 5 ? `<p class="muted">¡Quedan ${p.stock}!</p>` : ''}
       ${canBuy ? options.map((g, gi) => {
         const isPill = !g.multi && (g.items || []).length <= 6;
-        return `<div class="opt-group ${isPill ? 'is-pills' : ''}" data-group="${gi}">
+        const gHasOffer = (g.items || []).some((it) => Number(it.before) > Number(it.price));
+        const pref = isOptionPriced(p) ? '' : '+';
+        return `<div class="opt-group ${isPill ? 'is-pills' : ''} ${gHasOffer ? 'has-offers' : ''}" data-group="${gi}">
           <h4>${esc(g.title || 'Opciones')} <small class="${g.required ? 'req' : ''}">${g.required ? 'Obligatorio' : 'Opcional'}${g.multi ? ' · varias' : ''}</small></h4>
           <div class="${isPill ? 'opt-pills' : 'opt-list'}">
           ${(g.items || []).map((it, ii) => {
             const off = it.available === false;
-            return `<label class="opt ${off ? 'disabled' : ''}">
+            const before = Number(it.before) || 0;
+            const now = Number(it.price) || 0;
+            const hasVarOff = before > now;
+            const pct = hasVarOff ? Math.round(((before - now) / before) * 100) : 0;
+            return `<label class="opt ${off ? 'disabled' : ''} ${hasVarOff ? 'is-offer' : ''}">
               <input type="${g.multi ? 'checkbox' : 'radio'}" name="g${gi}" value="${ii}" ${off ? 'disabled' : ''}>
-              <span>${esc(it.title)}</span>
-              ${Number(it.price) > 0 ? `<small>${isOptionPriced(p) ? '' : '+'}${money(it.price, cur())}</small>` : ''}
+              <span class="opt-title">${esc(it.title)}</span>
+              ${hasVarOff
+                ? `<span class="opt-prices">
+                    <span class="opt-before">Antes <s>${pref}${money(before, cur())}</s></span>
+                    <span class="opt-now">AHORA ${pref}${money(now, cur())}</span>
+                  </span>
+                  ${pct >= 1 ? `<em class="opt-pct">-${pct}%</em>` : ''}`
+                : now > 0 ? `<small>${pref}${money(now, cur())}</small>` : ''}
             </label>`;
           }).join('')}
           </div>

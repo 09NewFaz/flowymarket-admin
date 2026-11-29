@@ -161,6 +161,16 @@ function editProduct(p) {
     hidden: false, stock: UNLIMITED, cart: true, img: '', imgs: [], options: [],
   };
   if (!Array.isArray(d.options)) d.options = [];
+  d.options.forEach((g) => {
+    g.items = (g.items || []).map((it) => {
+      const hasBefore = Number(it.before) > Number(it.price) && Number(it.before) > 0;
+      return {
+        ...it,
+        regPrice: hasBefore ? Math.round(Number(it.before)) : Math.round(Number(it.price) || 0),
+        offPrice: hasBefore ? Math.round(Number(it.price)) : '',
+      };
+    });
+  });
   if (!Array.isArray(d.imgs)) d.imgs = [];
 
   const m = modal(isNew ? 'Nuevo producto' : 'Editar producto', `<form id="pform" novalidate>
@@ -228,8 +238,9 @@ function editProduct(p) {
         <button type="button" class="icon-btn danger" data-gdel title="Quitar grupo">${ICONS.trash}</button>
       </div>
       ${(g.items || []).map((it, ii) => `<div class="opt-item" data-ii="${ii}">
-        <input class="input" data-it placeholder="Opción (ej: M)" maxlength="120" value="${esc(it.title || '')}">
-        <input class="input" data-ip type="number" min="0" step="1" placeholder="+ precio" value="${Number(it.price) > 0 ? esc(Math.round(Number(it.price))) : ''}">
+        <input class="input" data-it placeholder="Opción (ej: 10ml)" maxlength="120" value="${esc(it.title || '')}">
+        <input class="input" data-ip type="number" min="0" step="1" placeholder="Precio normal" title="Precio normal (Antes si hay oferta)" value="${Number(it.regPrice) > 0 ? esc(Math.round(Number(it.regPrice))) : ''}">
+        <input class="input" data-ioff type="number" min="0" step="1" placeholder="Oferta (opc.)" title="Precio en oferta (Ahora)" value="${it.offPrice !== '' && it.offPrice != null ? esc(Math.round(Number(it.offPrice))) : ''}">
         <label class="chk"><input type="checkbox" data-iav ${it.available !== false ? 'checked' : ''}> Disponible</label>
         <button type="button" class="icon-btn" data-idel title="Quitar">×</button>
       </div>`).join('')}
@@ -241,29 +252,30 @@ function editProduct(p) {
       $('[data-greq]', ge).onchange = (e) => (g.required = e.target.checked);
       $('[data-gmulti]', ge).onchange = (e) => (g.multi = e.target.checked);
       $('[data-gdel]', ge).onclick = () => { d.options.splice(Number(ge.dataset.g), 1); drawOpts(); };
-      $('[data-iadd]', ge).onclick = () => { g.items.push({ title: '', price: 0, available: true }); drawOpts(); };
+      $('[data-iadd]', ge).onclick = () => { g.items.push({ title: '', regPrice: 0, offPrice: '', available: true }); drawOpts(); };
       $$('[data-ii]', ge).forEach((ie) => {
         const it = g.items[Number(ie.dataset.ii)];
         $('[data-it]', ie).oninput = (e) => (it.title = e.target.value);
-        $('[data-ip]', ie).oninput = (e) => (it.price = Number(e.target.value) || 0);
+        $('[data-ip]', ie).oninput = (e) => (it.regPrice = Number(e.target.value) || 0);
+        $('[data-ioff]', ie).oninput = (e) => (it.offPrice = e.target.value.trim() === '' ? '' : Math.max(Number(e.target.value) || 0, 0));
         $('[data-iav]', ie).onchange = (e) => (it.available = e.target.checked);
         $('[data-idel]', ie).onclick = () => { g.items.splice(Number(ie.dataset.ii), 1); drawOpts(); };
       });
     });
   };
   drawOpts();
-  $('[data-add-group]', m).onclick = () => { d.options.push({ title: '', required: false, multi: false, items: [{ title: '', price: 0, available: true }] }); drawOpts(); };
+  $('[data-add-group]', m).onclick = () => { d.options.push({ title: '', required: false, multi: false, items: [{ title: '', regPrice: 0, offPrice: '', available: true }] }); drawOpts(); };
   $('[data-preset-decant]', m).onclick = () => {
     d.options.push({
       title: 'Tamaño', required: true, multi: false,
       items: [
-        { title: '3ml', price: 0, available: true },
-        { title: '5ml', price: 0, available: true },
-        { title: '10ml', price: 0, available: true },
+        { title: '3ml', regPrice: 0, offPrice: '', available: true },
+        { title: '5ml', regPrice: 0, offPrice: '', available: true },
+        { title: '10ml', regPrice: 0, offPrice: '', available: true },
       ],
     });
     drawOpts();
-    toast('Agregado grupo Tamaño (ajusta los "+ precio" si corresponde)');
+    toast('Agregado grupo Tamaño (completa Precio normal y Oferta si corresponde)');
   };
   $('[data-preset-combo]', m).onclick = () => {
     const names = S.prods
@@ -271,7 +283,7 @@ function editProduct(p) {
       .map((x) => x.title.replace(/^decant\s+/i, '').replace(/\s+\d+\s*ml$/i, '').trim())
       .filter((v, idx, arr) => v && arr.indexOf(v) === idx)
       .slice(0, 12);
-    const items = (names.length ? names : ['Aroma 1', 'Aroma 2']).map((title) => ({ title, price: 0, available: true }));
+    const items = (names.length ? names : ['Aroma 1', 'Aroma 2']).map((title) => ({ title, regPrice: 0, offPrice: '', available: true }));
     d.options.push(
       { title: '1er Perfume', required: true, multi: false, items: items.map((x) => ({ ...x })) },
       { title: '2do Perfume', required: true, multi: false, items: items.map((x) => ({ ...x })) },
@@ -301,10 +313,24 @@ function editProduct(p) {
     if (offer != null && !(offer >= 0)) return fail('El precio de oferta no es válido.');
     const unlimited = $('[name=unlimited]', m).checked;
     const stock = unlimited ? UNLIMITED : Math.min(Math.max(parseInt($('#pstock', m).value, 10) || 0, 0), 99998);
+    let badOptOffer = '';
     const options = d.options
-      .map((g) => ({ title: (g.title || '').trim(), required: !!g.required, multi: !!g.multi,
-        items: (g.items || []).filter((i) => (i.title || '').trim()).map((i) => ({ title: i.title.trim(), price: Math.max(Number(i.price) || 0, 0), available: i.available !== false })) }))
+      .map((g) => ({
+        title: (g.title || '').trim(), required: !!g.required, multi: !!g.multi,
+        items: (g.items || []).filter((i) => (i.title || '').trim()).map((i) => {
+          const reg = Math.max(Math.round(Number(i.regPrice ?? i.price) || 0), 0);
+          const hasOff = i.offPrice !== '' && i.offPrice != null && !Number.isNaN(Number(i.offPrice));
+          const off = hasOff ? Math.max(Math.round(Number(i.offPrice)), 0) : null;
+          if (off != null && off >= reg && !badOptOffer) {
+            badOptOffer = `En "${i.title.trim()}", el precio de oferta debe ser menor al precio normal.`;
+          }
+          const out = { title: i.title.trim(), price: off != null && off < reg ? off : reg, available: i.available !== false };
+          if (off != null && off < reg) out.before = reg;
+          return out;
+        }),
+      }))
       .filter((g) => g.items.length);
+    if (badOptOffer) return fail(badOptOffer);
     if (options.some((g) => !g.title)) return fail('Ponle nombre a cada grupo de opciones.');
 
     const row = {
